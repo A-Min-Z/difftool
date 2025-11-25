@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>专业文本对比工具 (V10 完美对齐版)</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <style>
+        :root { --bg-color: #f4f7f9; --accent-color: #007bff; --del-color: #dc3545; --del-bg: #f8d7da; --ins-color: #28a745; --ins-bg: #d4edda; --text-color: #333; }
+        body { font-family: "Segoe UI", Roboto, "Microsoft YaHei", sans-serif; background-color: var(--bg-color); margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; color: var(--text-color); }
+        
+        /* Header */
+        header { background: #fff; padding: 0 24px; height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e0e0e0; box-shadow: 0 2px 6px rgba(0,0,0,0.04); z-index: 20; }
+        .brand { font-size: 20px; font-weight: 700; color: #2c3e50; display: flex; align-items: center; gap: 10px; }
+        .tag { font-size:12px; background:#eef2f5; padding:2px 8px; border-radius:12px; color:#6c757d; border:1px solid #dee2e6; font-weight: normal; }
+        
+        .toolbar { display: flex; align-items: center; gap: 20px; }
+        .stats-panel { font-size: 13px; background: #f8f9fa; padding: 8px 16px; border-radius: 6px; border: 1px solid #dee2e6; display: flex; gap: 16px; }
+        .stat-item b { font-weight: 700; }
+        
+        /* Controls */
+        .control-group { display: flex; align-items: center; gap: 15px; padding-left: 20px; border-left: 1px solid #e0e0e0; }
+        .checkbox-wrapper { display: flex; flex-direction: column; gap: 4px; }
+        .toggle-label { font-size: 12px; user-select: none; display: flex; align-items: center; gap: 6px; cursor: pointer; color: #555; }
+        .toggle-label:hover { color: var(--accent-color); }
+        
+        .nav-btn-group { display: flex; gap: 5px; }
+        .nav-btn { background: #fff; border: 1px solid #ced4da; border-radius: 4px; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; color: #555; }
+        .nav-btn:hover { color: var(--accent-color); border-color: var(--accent-color); background: #f0f8ff; }
+        .nav-btn:active { transform: scale(0.95); }
+
+        /* Layout */
+        .main-layout { display: flex; flex: 1; padding: 20px; gap: 20px; height: calc(100vh - 64px); box-sizing: border-box; }
+        .input-column { display: flex; flex-direction: column; width: 35%; min-width: 350px; gap: 15px; }
+        
+        .text-wrapper { flex: 1; display: flex; flex-direction: column; background: #fff; border-radius: 8px; border: 1px solid #ced4da; overflow: hidden; position: relative; transition: box-shadow 0.2s; }
+        .text-wrapper.active-source { border-color: var(--accent-color); box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15); }
+        
+        .panel-header { background: #f8f9fa; padding: 10px 15px; border-bottom: 1px solid #e0e0e0; font-size: 13px; font-weight: 600; color: #495057; display: flex; justify-content: space-between; align-items: center; }
+        
+        textarea { flex: 1; border: none; padding: 15px; resize: none; outline: none; font-family: "Consolas", "Monaco", monospace; font-size: 14px; line-height: 1.6; color: #333; }
+        
+        .drag-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 123, 255, 0.05); border: 2px dashed var(--accent-color); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--accent-color); z-index: 10; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+        .text-wrapper.drag-active .drag-overlay { opacity: 1; }
+        .loading-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background:rgba(255,255,255,0.95); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:14px; display:none; color: #555; }
+        
+        /* Compact Buttons */
+        .action-column { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-width: 70px; }
+        .btn-action { 
+            width: 64px; height: 64px; border-radius: 8px; border: none; cursor: pointer; 
+            font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            gap: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: all 0.2s; padding: 0;
+        }
+        .btn-icon { font-size: 22px; margin-bottom: 2px; }
+        .btn-run { background: var(--accent-color); color: white; }
+        .btn-run:hover { background: #0056b3; transform: translateY(-1px); }
+        .btn-clear { background: white; border: 1px solid #ced4da; color: #495057; }
+        .btn-clear:hover { color: #dc3545; border-color: #dc3545; background: #fff5f5; }
+
+        /* Result */
+        .result-wrapper { flex: 1; background: #fff; border-radius: 8px; border: 1px solid #ced4da; display: flex; flex-direction: column; overflow: hidden; }
+        #result-container { flex: 1; overflow-y: auto; padding: 40px; font-family: "Georgia", "SimSun", serif; font-size: 16px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; scroll-behavior: smooth; }
+        
+        del { color: var(--del-color); background-color: var(--del-bg); text-decoration: line-through; border-radius: 2px; padding: 0 2px; }
+        ins { color: var(--ins-color); background-color: var(--ins-bg); text-decoration: none; border-bottom: 2px solid var(--ins-color); padding: 0 2px; border-radius: 2px; }
+        .diff-focus { outline: 3px solid #ffc107; outline-offset: 2px; border-radius: 2px; background-color: rgba(255, 193, 7, 0.1); }
+        
+        .export-btn-group { display:flex; gap:8px; }
+        .btn-export { font-size:12px; padding:5px 12px; border:1px solid #ced4da; background:#fff; cursor:pointer; border-radius:4px; color: #555; display:flex; align-items:center; gap:4px; transition:all 0.2s; }
+        .btn-export:hover { border-color: var(--accent-color); color: var(--accent-color); background: #f0f8ff; }
+
+        @media (max-width: 1024px) { 
+            .main-layout { flex-direction: column; height: auto; } 
+            .input-column { width: 100%; flex-direction: row; height: 300px; } 
+            .action-column { flex-direction: row; width: 100%; justify-content: flex-end; } 
+            .btn-action { width: auto; height: 40px; flex-direction: row; padding: 0 15px; font-size: 14px; }
+            .btn-icon { font-size: 16px; margin-bottom: 0; }
+            header { height: auto; padding: 15px; flex-wrap: wrap; gap: 15px; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">📝 文本对比工具 <span class="tag">V10 完美对齐</span></div>
+    <div class="toolbar">
+        <div class="stats-panel">
+            <span class="stat-item"><span style="color:var(--del-color)">●</span> 删除: <b id="stat-del">0</b></span>
+            <span class="stat-item"><span style="color:var(--ins-color)">●</span> 新增: <b id="stat-ins">0</b></span>
+            <span class="stat-item" style="border-left:1px solid #ccc; padding-left:16px;">相似度: <b id="stat-sim">0%</b></span>
+        </div>
+        <div class="control-group">
+            <div class="checkbox-wrapper">
+                <label class="toggle-label"><input type="checkbox" id="ignoreWhitespace" onchange="computeDiff()"> 忽略空格/Tab</label>
+                <label class="toggle-label" title="完全移除空行"><input type="checkbox" id="ignoreEmptyLines" onchange="computeDiff()"> 忽略空白行</label>
+                <label class="toggle-label" title="移除所有孤立数字和页码行"><input type="checkbox" id="ignorePageNumbers" onchange="computeDiff()" checked> 强力去页码</label>
+            </div>
+            <div class="checkbox-wrapper">
+                <label class="toggle-label" title="自动忽略中英文标点符号的差异 (如 ，和 , )"><input type="checkbox" id="ignorePunctuation" onchange="computeDiff()" checked> 忽略标点</label>
+                <label class="toggle-label" title="忽略格式符号差异"><input type="checkbox" id="ignoreFormat" onchange="computeDiff()" checked> 忽略格式</label>
+            </div>
+            <div class="nav-btn-group">
+                <button class="nav-btn" onclick="navigateDiff(-1)" title="上一个差异">▲</button>
+                <button class="nav-btn" onclick="navigateDiff(1)" title="下一个差异">▼</button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="main-layout">
+    <div class="input-column">
+        <div class="text-wrapper" id="wrapper-old">
+            <div class="panel-header">🔴 原文档 (Old)</div>
+            <textarea id="oldText" placeholder="拖入 PDF / Word / 文本..."></textarea>
+            <div class="drag-overlay">支持 PDF / Word / TXT</div>
+            <div class="loading-overlay" id="loading-old"><span>📄 文档解析中...</span></div>
+        </div>
+        <div class="text-wrapper" id="wrapper-new">
+            <div class="panel-header">🟢 新文档 (New)</div>
+            <textarea id="newText" placeholder="拖入 PDF / Word / 文本..."></textarea>
+            <div class="drag-overlay">支持 PDF / Word / TXT</div>
+            <div class="loading-overlay" id="loading-new"><span>📄 文档解析中...</span></div>
+        </div>
+    </div>
+
+    <div class="action-column">
+        <button class="btn-action btn-run" onclick="computeDiff()">
+            <span class="btn-icon">⚡</span>
+            <span>开始对比</span>
+        </button>
+        <button class="btn-action btn-clear" onclick="clearAll()">
+            <span class="btn-icon">🗑️</span>
+            <span>清空文档</span>
+        </button>
+    </div>
+
+    <div class="result-wrapper">
+        <div class="panel-header">
+            <span>📊 对比结果预览</span>
+            <div class="export-btn-group">
+                <button class="btn-export" onclick="downloadWordFile()">📄 导出 Word 文档</button>
+                <button class="btn-export" onclick="downloadSideBySide()">🌐 导出网页对照表 (HTML)</button>
+            </div>
+        </div>
+        <div id="result-container" onclick="handleDiffClick(event)"></div>
+    </div>
+</div>
+
+<div id="scroll-mirror" style="position:absolute; visibility:hidden; top:-9999px; left:-9999px; white-space:pre-wrap; word-wrap:break-word;"></div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    let diffElements = [];
+    let currentDiffIndex = -1;
+    let globalOperations = []; 
+    let processedOldText = "", processedNewText = "";
+
+    window.onload = function() {
+        setupDragDrop('wrapper-old', 'oldText', 'loading-old');
+        setupDragDrop('wrapper-new', 'newText', 'loading-new');
+        setupSyncScroll();
+    };
+
+    // ================= 1. 导入 & 强力降噪 =================
+    function setupDragDrop(wrapperId, textareaId, loadingId) {
+        const wrapper = document.getElementById(wrapperId);
+        const textarea = document.getElementById(textareaId);
+        const loadingEl = document.getElementById(loadingId);
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(n => wrapper.addEventListener(n, (e)=> {e.preventDefault();e.stopPropagation();}, false));
+        wrapper.addEventListener('dragenter', () => wrapper.classList.add('drag-active'));
+        wrapper.addEventListener('dragleave', (e) => { if (!wrapper.contains(e.relatedTarget)) wrapper.classList.remove('drag-active'); });
+        
+        wrapper.addEventListener('drop', (e) => {
+            wrapper.classList.remove('drag-active');
+            const file = e.dataTransfer.files[0];
+            if (!file) return;
+            loadingEl.style.display = 'flex';
+            setTimeout(() => {
+                const reader = new FileReader();
+                const name = file.name.toLowerCase();
+                if (name.endsWith('.pdf')) {
+                    reader.onload = (ev) => parsePdfText(new Uint8Array(ev.target.result)).then(t => { textarea.value = t; loadingEl.style.display = 'none'; }).catch(() => { alert("PDF解析失败"); loadingEl.style.display = 'none'; });
+                    reader.readAsArrayBuffer(file);
+                } else if (name.endsWith('.docx')) {
+                    reader.onload = (ev) => mammoth.extractRawText({ arrayBuffer: ev.target.result }).then(r => { textarea.value = r.value; loadingEl.style.display = 'none'; });
+                    reader.readAsArrayBuffer(file);
+                } else {
+                    reader.onload = (ev) => { textarea.value = ev.target.result; loadingEl.style.display = 'none'; };
+                    reader.readAsText(file);
+                }
+            }, 50);
+        });
+    }
+
+    async function parsePdfText(data) {
+        const pdf = await pdfjsLib.getDocument(data).promise;
+        let totalText = "";
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            let pageStr = textContent.items.map(item => item.str).join(' ');
+            // 这里只做简单拼接，降噪放在 processText 中统一处理
+            totalText += pageStr + "\n\n";
+        }
+        return totalText;
+    }
+
+    // ================= 2. 核心 Diff =================
+    function normalizePunctuation(text) {
+        const map = { '，': ',', '。': '.', '！': '!', '？': '?', '：': ':', '；': ';', '（': '(', '）': ')', '【': '[', '】': ']', '“': '"', '”': '"', '‘': "'", '’': "'" };
+        return text.replace(/[，。！？：；（）【】“”‘’]/g, (char) => map[char] || char);
+    }
+    function normalizeFormat(text) { return text.replace(/\u3000/g, ' ').replace(/\t/g, '    ').replace(/[\u200B-\u200D\uFEFF]/g, ''); }
+
+    // 强力去页码正则：独立一行是数字、Page x、x/y 等
+    function cleanPageNumbers(text) {
+        const lines = text.split('\n');
+        const cleaned = lines.filter(line => {
+            const t = line.trim();
+            // 规则：纯数字、-数字-、Page X、x of y、x/y
+            if (/^(\s*(-|—)?\s*\d+\s*(-|—)?\s*)$/.test(t)) return false;
+            if (/^Page\s*\d+.*$/i.test(t)) return false;
+            if (/^\d+\s*\/\s*\d+$/.test(t)) return false;
+            return true;
+        });
+        return cleaned.join('\n');
+    }
+
+    function computeDiff() {
+        let oldRaw = document.getElementById('oldText').value;
+        let newRaw = document.getElementById('newText').value;
+        const container = document.getElementById('result-container');
+        
+        const ignoreSpace = document.getElementById('ignoreWhitespace').checked;
+        const ignoreEmpty = document.getElementById('ignoreEmptyLines').checked;
+        const ignorePage = document.getElementById('ignorePageNumbers').checked;
+        const ignorePunct = document.getElementById('ignorePunctuation').checked;
+        const ignoreFormat = document.getElementById('ignoreFormat').checked;
+
+        if(!oldRaw && !newRaw) return;
+
+        const processText = (text) => {
+            let res = text;
+            if(ignorePage) res = cleanPageNumbers(res);
+            if(ignoreFormat) res = normalizeFormat(res);
+            if(ignorePunct) res = normalizePunctuation(res);
+            if(ignoreEmpty) res = res.replace(/^\s*[\r\n]/gm, ''); 
+            return res;
+        };
+
+        processedOldText = processText(oldRaw);
+        processedNewText = processText(newRaw);
+        const oTokens = tokenize(processedOldText);
+        const nTokens = tokenize(processedNewText);
+        globalOperations = calculateDiff(oTokens, nTokens); 
+        
+        let html = "", delC=0, insC=0, matchC=0, totalC=0, posOld=0, posNew=0;
+        const isSpace = s => /^\s+$/.test(s);
+
+        globalOperations.forEach(op => {
+            const txt = op.tokens.join('');
+            totalC += op.tokens.length;
+            if (op.type === 'eq') {
+                html += `<span class="matched-text">${escapeHtml(txt)}</span>`;
+                matchC += op.tokens.length; posOld+=txt.length; posNew+=txt.length;
+            } else if (op.type === 'del') {
+                if (ignoreSpace && isSpace(txt)) html += `<span>${escapeHtml(txt)}</span>`;
+                else { html += wrapDel(txt, posOld); delC++; }
+                posOld+=txt.length;
+            } else if (op.type === 'ins') {
+                if (ignoreSpace && isSpace(txt)) html += `<span>${escapeHtml(txt)}</span>`;
+                else { html += wrapIns(txt, posNew); insC++; }
+                posNew+=txt.length;
+            }
+        });
+
+        container.innerHTML = html;
+        const sim = totalC===0?100:Math.round((matchC/totalC)*100);
+        document.getElementById('stat-del').innerText = delC;
+        document.getElementById('stat-ins').innerText = insC;
+        document.getElementById('stat-sim').innerText = sim + "%";
+        diffElements = container.querySelectorAll('ins, del');
+        currentDiffIndex = -1;
+    }
+
+    function tokenize(text) { return text.match(/([\r\n]+|[a-zA-Z0-9_]+|[\u4e00-\u9fa5]|[^\s\w\u4e00-\u9fa5]|\s+)/g) || []; }
+    function calculateDiff(oldTokens, newTokens) {
+        const ops = [];
+        function recurse(oS, oE, nS, nE) {
+            if (oS >= oE || nS >= nE) {
+                if (oS < oE) ops.push({type:'del', tokens:oldTokens.slice(oS,oE)});
+                if (nS < nE) ops.push({type:'ins', tokens:newTokens.slice(nS,nE)});
+                return;
+            }
+            const match = findMatch(oldTokens, oS, oE, newTokens, nS, nE);
+            if (match) {
+                recurse(oS, match.oS, nS, match.nS);
+                ops.push({type:'eq', tokens:oldTokens.slice(match.oS, match.oS+match.len)});
+                recurse(match.oS+match.len, oE, match.nS+match.len, nE);
+            } else {
+                if (oS < oE) ops.push({type:'del', tokens:oldTokens.slice(oS,oE)});
+                if (nS < nE) ops.push({type:'ins', tokens:newTokens.slice(nS,nE)});
+            }
+        }
+        recurse(0, oldTokens.length, 0, newTokens.length);
+        return ops;
+    }
+    function findMatch(oldTokens, oS, oE, newTokens, nS, nE) {
+        let best = null; let max = 0;
+        const idx = new Map();
+        for(let i=nS; i<nE; i++) { let t=newTokens[i]; if(!idx.has(t)) idx.set(t,[]); idx.get(t).push(i); }
+        for(let i=oS; i<oE; i++) {
+            let t=oldTokens[i]; if(!idx.has(t)) continue;
+            for(let pos of idx.get(t)) {
+                if(pos<nS) continue; if(i+max>=oE || pos+max>=nE) continue;
+                let len=0; while(i+len<oE && pos+len<nE && oldTokens[i+len]===newTokens[pos+len]) len++;
+                if(len>max) { max=len; best={oS:i, nS:pos, len:len}; }
+            }
+        }
+        return best;
+    }
+
+    // ================= 3. 导出逻辑 (完美对齐) =================
+    function downloadWordFile() {
+        if(!globalOperations.length) return alert("请先进行对比");
+        let body = "";
+        globalOperations.forEach(op => {
+            const txt = escapeHtml(op.tokens.join(''));
+            if(op.type==='eq') body+=txt;
+            else if(op.type==='del') body+=`<span style='background:#f8d7da;color:#dc3545;text-decoration:line-through'>${txt}</span>`;
+            else if(op.type==='ins') body+=`<span style='background:#d4edda;color:#28a745;text-decoration:underline'>${txt}</span>`;
+        });
+        const html = `<html xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'><style>body{font-family:'SimSun';font-size:12pt;line-height:1.5}</style></head><body>${body.replace(/\n/g,"<br>")}</body></html>`;
+        const blob = new Blob([html], {type:'application/msword'});
+        const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = '文本对比_修订版.doc'; link.click();
+    }
+
+    // 智能文本相似度计算 (Jaccard Index 简化版)
+    function calcSimilarity(str1, str2) {
+        const s1 = new Set(str1.split(''));
+        const s2 = new Set(str2.split(''));
+        const intersection = new Set([...s1].filter(x => s2.has(x)));
+        const union = new Set([...s1, ...s2]);
+        return intersection.size / union.size;
+    }
+
+    function downloadSideBySide() {
+        if(!processedOldText || !processedNewText) return alert("请先进行对比");
+
+        const oldLines = processedOldText.split('\n');
+        const newLines = processedNewText.split('\n');
+        const lineOps = calculateDiff(oldLines, newLines);
+        let rowsHtml = "";
+
+        // 智能合并算法：检测连续的 Del + Ins
+        for (let i = 0; i < lineOps.length; i++) {
+            const op = lineOps[i];
+            
+            if (op.type === 'eq') {
+                op.tokens.forEach(line => rowsHtml += `<tr><td>${escapeHtml(line)}</td><td>${escapeHtml(line)}</td></tr>`);
+            } 
+            // 检测到修改：左边删，右边加
+            else if (op.type === 'del') {
+                let merged = false;
+                // 向前瞻：如果下一个是 Ins
+                if (i + 1 < lineOps.length && lineOps[i+1].type === 'ins') {
+                    const delLines = op.tokens;
+                    const insLines = lineOps[i+1].tokens;
+                    
+                    // 如果行数相等或相似，尝试对齐
+                    // 简单策略：按顺序一一对应
+                    const maxLen = Math.max(delLines.length, insLines.length);
+                    
+                    for (let j = 0; j < maxLen; j++) {
+                        const dLine = delLines[j] || "";
+                        const iLine = insLines[j] || "";
+                        
+                        // 计算相似度，如果太低，还是应该分行显示（为了严谨）
+                        // 但用户要求“不要错位”，所以我们倾向于强制同行显示，除非一个是空字符串
+                        if (dLine && iLine) {
+                            // 两个都有内容 -> 视为修改 -> 强制同行
+                            const dTokens = tokenize(dLine);
+                            const iTokens = tokenize(iLine);
+                            const charOps = calculateDiff(dTokens, iTokens);
+                            let lHtml = "", rHtml = "";
+                            charOps.forEach(cOp => {
+                                const t = escapeHtml(cOp.tokens.join(''));
+                                if(cOp.type === 'eq') { lHtml += t; rHtml += t; }
+                                else if(cOp.type === 'del') { lHtml += `<span class="del">${t}</span>`; }
+                                else if(cOp.type === 'ins') { rHtml += `<span class="ins">${t}</span>`; }
+                            });
+                            rowsHtml += `<tr><td class="mod-bg">${lHtml}</td><td class="mod-bg">${rHtml}</td></tr>`;
+                        } else if (dLine) {
+                            rowsHtml += `<tr><td class="del-bg"><span class="del">${escapeHtml(dLine)}</span></td><td></td></tr>`;
+                        } else if (iLine) {
+                            rowsHtml += `<tr><td></td><td class="ins-bg"><span class="ins">${escapeHtml(iLine)}</span></td></tr>`;
+                        }
+                    }
+                    i++; // 跳过已经被合并处理的 Ins
+                    merged = true;
+                } 
+                
+                if (!merged) {
+                    op.tokens.forEach(line => rowsHtml += `<tr><td class="del-bg"><span class="del">${escapeHtml(line)}</span></td><td></td></tr>`);
+                }
+            } else if (op.type === 'ins') {
+                op.tokens.forEach(line => rowsHtml += `<tr><td></td><td class="ins-bg"><span class="ins">${escapeHtml(line)}</span></td></tr>`);
+            }
+        }
+
+        const template = `<!DOCTYPE html><html><head><meta charset='UTF-8'><title>文本对照表</title>
+        <style>
+        body{font-family:'Microsoft YaHei';padding:20px} table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+        td,th{border:1px solid #ddd;padding:8px;vertical-align:top;word-wrap:break-word}
+        th{background:#f5f5f5;text-align:left} 
+        .del{color:#dc3545;text-decoration:line-through;background:#f8d7da} 
+        .ins{color:#28a745;text-decoration:underline;background:#d4edda}
+        .del-bg{background:#fff5f5} .ins-bg{background:#f0fff4} .mod-bg{background:#fff}
+        tr:hover{background:#fafafa}
+        </style></head><body>
+        <h2 style='text-align:center'>文本内容对照表</h2>
+        <table><thead><tr><th width='50%'>原文档内容</th><th width='50%'>新文档内容</th></tr></thead>
+        <tbody>${rowsHtml}</tbody></table></body></html>`;
+        const blob = new Blob([template], {type:'text/html'});
+        const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = '文本对比_对照表.html'; link.click();
+    }
+
+    function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function wrapDel(t,s) { return `<del data-type="old" data-start="${s}" data-len="${t.length}">${escapeHtml(t)}</del>`; }
+    function wrapIns(t,s) { return `<ins data-type="new" data-start="${s}" data-len="${t.length}">${escapeHtml(t)}</ins>`; }
+    
+    function navigateDiff(d) {
+        if(!diffElements.length) return;
+        if(currentDiffIndex >= 0 && diffElements[currentDiffIndex]) diffElements[currentDiffIndex].classList.remove('diff-focus');
+        currentDiffIndex += d;
+        if(currentDiffIndex < 0) currentDiffIndex = diffElements.length - 1;
+        if(currentDiffIndex >= diffElements.length) currentDiffIndex = 0;
+        let t = diffElements[currentDiffIndex]; t.classList.add('diff-focus'); t.scrollIntoView({behavior:"smooth", block:"center"});
+    }
+    function handleDiffClick(e) {
+        let t=e.target.closest('ins, del'); if(!t) return;
+        const index = Array.from(diffElements).indexOf(t);
+        if (index !== -1) {
+            if(currentDiffIndex >= 0 && diffElements[currentDiffIndex]) diffElements[currentDiffIndex].classList.remove('diff-focus');
+            currentDiffIndex = index; t.classList.add('diff-focus');
+        }
+        let type=t.getAttribute('data-type'); let s=parseInt(t.getAttribute('data-start'));
+        let ta=document.getElementById(type==='old'?'oldText':'newText');
+        let wr=document.getElementById(type==='old'?'wrapper-old':'wrapper-new');
+        document.querySelectorAll('.text-wrapper').forEach(el=>el.classList.remove('active-source')); wr.classList.add('active-source');
+        ta.focus(); ta.setSelectionRange(s, s+parseInt(t.getAttribute('data-len')));
+        scrollToPosition(ta, s);
+    }
+    function scrollToPosition(ta, idx) {
+        let m=document.getElementById('scroll-mirror'); let cs=window.getComputedStyle(ta);
+        ['width','fontFamily','fontSize','lineHeight','padding','whiteSpace','wordWrap'].forEach(p=>m.style[p]=cs[p]);
+        m.textContent = ta.value.substring(0, idx);
+        let sp=document.createElement('span'); sp.textContent='|'; m.appendChild(sp);
+        ta.scrollTop = sp.offsetTop - 100;
+    }
+    function setupSyncScroll() {
+        const t1=document.getElementById('oldText'), t2=document.getElementById('newText');
+        let l=false, r=false;
+        const sync=(s,d,lock)=>{ if(lock)return; let p=s.scrollTop/(s.scrollHeight-s.clientHeight); let dp=p*(d.scrollHeight-d.clientHeight); if(s===t1) r=true; else l=true; d.scrollTop=dp; setTimeout(()=>{if(s===t1)r=false;else l=false},10); };
+        t1.onscroll=()=>!l&&sync(t1,t2,r); t2.onscroll=()=>!r&&sync(t2,t1,l);
+    }
+    function clearAll() { document.getElementById('oldText').value=''; document.getElementById('newText').value=''; document.getElementById('result-container').innerHTML=''; document.getElementById('stat-del').innerText='0'; document.getElementById('stat-ins').innerText='0'; document.getElementById('stat-sim').innerText='0%'; }
+</script>
+</body>
+</html>
